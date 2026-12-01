@@ -30,3 +30,7 @@ service-account*.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Node (test tooling only — the app itself has no build step)
+node_modules/
+package-lock.json

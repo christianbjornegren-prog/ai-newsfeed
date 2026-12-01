@@ -24,13 +24,26 @@ logger = logging.getLogger(__name__)
 
 MAX_ARTICLES = 30
 SYSTEM_PROMPT = (
-    "You are a news editor creating a feed card for an AI industry newsletter.\n"
-    "Given an article title and description, respond with ONLY a valid JSON "
-    "object — no markdown, no explanation, no extra text:\n"
+    "You are the editor of an AI-industry news feed read by technology leaders "
+    "(CTOs, architects, strategists). They skim: every field must earn its place.\n"
+    "Given an article title and its description or text, respond with ONLY a valid "
+    "JSON object — no markdown, no explanation, no extra text:\n"
     "{\n"
-    '  "teaser": "<one sentence, max 12 words, what happened>",\n'
-    '  "summary": "<2-3 sentences, what happened, who is involved, '
-    'why it matters for AI. Same language as the input.>",\n'
+    '  "teaser": "<one sentence, max 22 words: the single most important concrete '
+    "detail the title does NOT already state — a number, a name, a date, a "
+    'consequence. Never restate or paraphrase the title.>",\n'
+    '  "summary": "<2-3 sentences. Lead with what happened and who is involved, '
+    "using the specifics in the input (names, figures, dates). Then the concrete "
+    "consequence. No generic closing lines such as 'This highlights...' or "
+    "'This underscores...'. Only state what the input supports.>\",\n"
+    '  "why": "<one sentence, max 30 words: why this matters to someone responsible '
+    "for technology strategy — the practical implication for adoption, cost, risk, "
+    "regulation or competition. Specific to this story, not a platitude. Empty "
+    'string if there is no real implication.>",\n'
+    '  "importance": <integer 1-5. 5 = industry-shaping: major model release, '
+    "landmark regulation or ruling, very large deal. 4 = significant news from a "
+    "major player. 3 = solid, relevant AI news. 2 = minor, niche or routine: small "
+    "funding round, version bump, tutorial, opinion piece. 1 = not really about AI.>,\n"
     '  "topic": "<Choose the MOST SPECIFIC topic that applies. '
     "Use company names when the article is primarily about that company: "
     "OpenAI, Anthropic, Google AI, Meta AI, Microsoft AI, Mistral, "
@@ -43,10 +56,26 @@ SYSTEM_PROMPT = (
     "If truly no other topic fits, use the most prominent noun in "
     'the title.>"\n'
     "}\n"
-    "If the description is empty or unhelpful, base all fields on the title only.\n"
+    "Write teaser, summary and why in the same language as the input.\n"
+    "If only a title is available, base all fields on the title and do not invent "
+    "details, people or motives it does not state — a short summary is fine, and "
+    "why may be an empty string.\n"
     "Never say 'I cannot summarize' or ask for more information.\n"
     "Never use markdown formatting in your response."
 )
+
+# hnrss.org descriptions are link boilerplate ("Article URL: … Comments URL: …
+# Points: 342"), not article text. Summarizing them means summarizing the title
+# alone, which is how invented details crept into Hacker News summaries.
+PLACEHOLDER_DESCRIPTION_MARKERS = ("Article URL:", "Comments URL:")
+
+
+def is_placeholder_description(text: str) -> bool:
+    """True when an RSS description carries no article content to summarize."""
+    stripped = (text or "").strip()
+    if not stripped:
+        return True
+    return all(marker in stripped for marker in PLACEHOLDER_DESCRIPTION_MARKERS)
 
 
 def strip_markdown(text: str) -> str:
@@ -85,6 +114,53 @@ def fetch_article_text(url: str):
         return None
 
 
+def parse_importance(value) -> int | None:
+    """Coerce the model's importance score to an int in 1-5, else None."""
+    try:
+        score = int(round(float(value)))
+    except (TypeError, ValueError):
+        return None
+    return score if 1 <= score <= 5 else None
+
+
+def parse_summary_response(raw: str) -> dict:
+    """Turn the model's reply into the fields stored on the article.
+
+    Tolerant by design: code fences and stray prose around the JSON object are
+    ignored, and optional fields (why, importance) may be missing. On a reply
+    that cannot be parsed, teaser and summary come back empty so the article
+    stays in the queue and is retried on the next run.
+    """
+    clean = (raw or "").strip()
+    first, last = clean.find("{"), clean.rfind("}")
+    if first != -1 and last > first:
+        clean = clean[first:last + 1]
+
+    try:
+        data = json.loads(clean)
+        if not isinstance(data, dict):
+            raise ValueError("response is not a JSON object")
+    except (json.JSONDecodeError, ValueError) as exc:
+        logger.error("  -> JSON parse failed: %s", exc)
+        logger.error("  -> Raw was: %s", raw)
+        return {"teaser": "", "summary": "", "topic": "AI"}
+
+    def text(key: str) -> str:
+        value = data.get(key)
+        return strip_markdown(value).strip() if isinstance(value, str) else ""
+
+    result = {
+        "teaser": text("teaser"),
+        "summary": text("summary"),
+        "topic": text("topic") or "AI",
+        "why": text("why"),
+    }
+    importance = parse_importance(data.get("importance"))
+    if importance is not None:
+        result["importance"] = importance
+    return result
+
+
 def summarize_with_claude(client, title: str, description: str) -> dict:
     if description:
         user_content = f"Title: {title}\nDescription: {description}"
@@ -92,41 +168,54 @@ def summarize_with_claude(client, title: str, description: str) -> dict:
         user_content = (
             f"Title: {title}\n"
             "Description: (not available)\n\n"
-            "Based on the title only, write a teaser and summary. "
-            "Do not say you cannot summarize."
+            "Based on the title only, write the fields. "
+            "Do not say you cannot summarize, and do not invent details."
         )
 
     message = client.messages.create(
         model="claude-haiku-4-5-20251001",
-        max_tokens=300,
+        max_tokens=600,
         system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": user_content}],
     )
-    raw = message.content[0].text
+    raw = "".join(
+        block.text for block in message.content if getattr(block, "type", "") == "text"
+    )
     logger.info("  -> Raw Claude response: %s", raw)
 
-    clean = raw.strip()
-    if clean.startswith("```"):
-        parts = clean.split("```")
-        if len(parts) > 1:
-            clean = parts[1]
-            if clean.startswith("json"):
-                clean = clean[4:]
-    clean = clean.strip()
+    result = parse_summary_response(raw)
+    logger.info("  -> Parsed teaser: %s", result["teaser"])
+    logger.info("  -> Parsed summary: %s", result["summary"])
+    logger.info("  -> Parsed topic: %s", result["topic"])
+    logger.info("  -> Parsed importance: %s", result.get("importance"))
+    return result
 
-    try:
-        data = json.loads(clean)
-        teaser = strip_markdown(data.get("teaser", ""))
-        summary = strip_markdown(data.get("summary", ""))
-        topic = strip_markdown(data.get("topic", "")) or "AI"
-        logger.info("  -> Parsed teaser: %s", teaser)
-        logger.info("  -> Parsed summary: %s", summary)
-        logger.info("  -> Parsed topic: %s", topic)
-        return {"teaser": teaser, "summary": summary, "topic": topic}
-    except (json.JSONDecodeError, AttributeError) as e:
-        logger.error("  -> JSON parse failed: %s", e)
-        logger.error("  -> Raw was: %s", raw)
-        return {"teaser": "", "summary": "", "topic": "AI"}
+
+def choose_description(article: dict) -> tuple[str, str]:
+    """Pick the best text to summarize: RSS description, else the page itself.
+
+    Returns (description, origin) where origin is for logging.
+    """
+    rss_description = article.get("rss_description", "") or ""
+    if not is_placeholder_description(rss_description):
+        return rss_description, "RSS description"
+    scraped = fetch_article_text(article.get("url", ""))
+    if scraped:
+        return scraped, "scraped text"
+    return "", "title only"
+
+
+def build_update(result: dict) -> dict:
+    """Firestore fields to write for a summarized article."""
+    update = {
+        "teaser": result["teaser"],
+        "summary": result["summary"],
+        "topic": result.get("topic", "AI"),
+        "why": result.get("why", ""),
+    }
+    if "importance" in result:
+        update["importance"] = result["importance"]
+    return update
 
 
 def main():
@@ -171,29 +260,14 @@ def main():
 
     for doc_id, article in articles:
         title = article.get("title", "")
-        url = article.get("url", "")
-        rss_description = article.get("rss_description", "")
         logger.info("Processing: %s", title)
 
         try:
-            if rss_description:
-                description = rss_description
-                logger.info("  -> Using RSS description")
-            else:
-                scraped = fetch_article_text(url)
-                if scraped:
-                    description = scraped
-                    logger.info("  -> Using scraped text")
-                else:
-                    description = ""
-                    logger.info("  -> Using title only")
+            description, origin = choose_description(article)
+            logger.info("  -> Using %s", origin)
 
             result = summarize_with_claude(client, title, description)
-            db.collection("articles").document(doc_id).update({
-                "teaser": result["teaser"],
-                "summary": result["summary"],
-                "topic": result.get("topic", "AI"),
-            })
+            db.collection("articles").document(doc_id).update(build_update(result))
             logger.info("  -> Firestore updated: %s", doc_id)
             summarized += 1
         except Exception as exc:

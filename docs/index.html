@@ -1,135 +1,211 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="sv" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>AI Newsfeed</title>
-  <meta name="description" content="Automatiskt AI-nyhetsflöde — nyheter från ledande AI-källor, sammanfattade av Claude och grupperade efter ämne.">
-  <meta name="theme-color" content="#0f0f0f">
+  <meta name="description" content="Det viktigaste inom AI just nu — nyheter från ledande källor, rankade, grupperade och sammanfattade av Claude.">
+  <meta name="theme-color" content="#0d0e12">
+  <meta name="color-scheme" content="dark light">
 
   <!-- GitHub Pages: configure repository to serve from docs/ folder in Settings > Pages -->
+
+  <!-- Resolve the theme before first paint so there is no dark/light flash -->
+  <script>
+    (function () {
+      var theme = "auto";
+      try { theme = (JSON.parse(localStorage.getItem("prefsV1") || "{}").theme) || "auto"; } catch (e) {}
+      if (theme === "auto") {
+        theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
 
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="AI Newsfeed">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-  <header class="header">
-    <div class="header-inner">
-      <h1>AI <span>Newsfeed</span></h1>
-      <div class="burger-wrap">
-        <button class="icon-btn" id="searchBtn" aria-label="S&ouml;k artiklar">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7"></circle>
-            <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
-          </svg>
+  <!-- Icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.2 12 4l8 7.2V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4h11a.5.5 0 0 1 .5.5V20l-6-4.2L6 20V4.5a.5.5 0 0 1 .5-.5z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5 12 4l4 3.5"/><path d="M6 11.5V19a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-7.5"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M9 6h9v9M18 6 7 17"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 8 4.5-8 4.5-8-4.5z"/><path d="m4 13 8 4.5 8-4.5"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 4 2.4 5 5.4.7-4 3.8 1 5.4L12 16.3 7.2 18.9l1-5.4-4-3.8 5.4-.7z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip-link" href="#main">Hoppa till innehållet</a>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <button class="brand" id="brandBtn" aria-label="AI Newsfeed – till toppen">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <rect width="28" height="28" rx="8"/>
+          <path d="M5 16h4.5l2-4 3.5 8 2.5-4H23"/>
+        </svg>
+        <span class="brand-name">AI <span>Newsfeed</span></span>
+      </button>
+
+      <nav class="nav nav-top" aria-label="Vyer">
+        <button class="nav-btn" data-view="overview">Översikt</button>
+        <button class="nav-btn" data-view="latest">Senaste</button>
+        <button class="nav-btn" data-view="saved">Sparat</button>
+        <button class="nav-btn" data-view="search">Sök</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="refreshBtn" aria-label="Uppdatera flödet">
+          <svg class="icon"><use href="#i-refresh"></use></svg>
         </button>
-        <button class="reload-btn" id="reloadBtn" aria-label="Ladda om">&#x21BB;</button>
-        <button class="burger-btn" id="burgerBtn" aria-label="Meny">&#9776;</button>
-        <nav class="burger-menu" id="burgerMenu">
-          <button class="burger-menu-item" id="burgerAbout">Om AI Newsfeed</button>
-        </nav>
+        <button class="icon-btn" id="settingsBtn" aria-label="Inställningar">
+          <svg class="icon"><use href="#i-settings"></use></svg>
+        </button>
       </div>
     </div>
-    <div class="search-row" id="searchRow">
-      <input type="search" id="searchInput" placeholder="S&ouml;k i fl&ouml;det&hellip;" autocomplete="off">
-    </div>
-    <div class="chips-row" id="chipsRow"></div>
+    <div class="chips" id="chips" role="toolbar" aria-label="Filtrera på ämne"></div>
   </header>
-  <p id="last-updated"></p>
 
-  <main class="feed" id="feed">
-    <div class="loader" id="loader" aria-label="H&auml;mtar artiklar">
-      <div class="skeleton-card"><div class="skeleton-line w40"></div><div class="skeleton-line w90 tall"></div><div class="skeleton-line w70"></div></div>
-      <div class="skeleton-card"><div class="skeleton-line w40"></div><div class="skeleton-line w90 tall"></div><div class="skeleton-line w70"></div></div>
-      <div class="skeleton-card"><div class="skeleton-line w40"></div><div class="skeleton-line w90 tall"></div><div class="skeleton-line w70"></div></div>
+  <div class="banner" id="banner" role="status" hidden></div>
+
+  <main class="main" id="main" tabindex="-1">
+    <div id="view">
+      <div class="loader" id="loader" aria-label="Hämtar nyheter">
+        <div class="sk sk-line w30"></div>
+        <div class="sk sk-line w60 tall"></div>
+        <div class="sk sk-hero"></div>
+        <div class="sk sk-line w90 tall"></div>
+        <div class="sk sk-line w70"></div>
+        <div class="sk-row"><div><div class="sk sk-line w40"></div><div class="sk sk-line w90 tall"></div><div class="sk sk-line w70"></div></div><div class="sk sk-thumb"></div></div>
+        <div class="sk-row"><div><div class="sk sk-line w40"></div><div class="sk sk-line w90 tall"></div><div class="sk sk-line w70"></div></div><div class="sk sk-thumb"></div></div>
+      </div>
     </div>
   </main>
 
-  <button class="scroll-top" id="scrollTop" aria-label="Till toppen">&#8593;</button>
+  <button class="new-pill" id="newPill" hidden></button>
 
-  <div class="modal-overlay" id="modalOverlay">
-    <div class="modal" id="modal" role="dialog" aria-modal="true">
-      <button class="modal-close" id="modalClose" aria-label="St&auml;ng">&times;</button>
-      <div class="modal-body" id="modalBody"></div>
+  <nav class="nav tabbar" aria-label="Vyer">
+    <button class="nav-btn" data-view="overview">
+      <svg class="icon"><use href="#i-home"></use></svg><span>Översikt</span>
+    </button>
+    <button class="nav-btn" data-view="latest">
+      <svg class="icon"><use href="#i-clock"></use></svg><span>Senaste</span>
+    </button>
+    <button class="nav-btn" data-view="saved">
+      <svg class="icon"><use href="#i-bookmark"></use></svg><span>Sparat</span>
+    </button>
+    <button class="nav-btn" data-view="search">
+      <svg class="icon"><use href="#i-search"></use></svg><span>Sök</span>
+    </button>
+  </nav>
+
+  <!-- Article reader -->
+  <div class="overlay" id="readerOverlay" aria-hidden="true">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="readerTitle">
+      <div class="sheet-bar">
+        <button class="icon-btn" data-close aria-label="Stäng artikeln">
+          <svg class="icon"><use href="#i-back"></use></svg>
+        </button>
+        <span class="sheet-bar-title" id="readerSource"></span>
+        <button class="icon-btn" id="readerSave" aria-label="Spara artikeln" aria-pressed="false">
+          <svg class="icon"><use href="#i-bookmark"></use></svg>
+        </button>
+        <button class="icon-btn" id="readerShare" aria-label="Dela artikeln">
+          <svg class="icon"><use href="#i-share"></use></svg>
+        </button>
+      </div>
+      <div class="sheet-scroll" id="readerBody"></div>
     </div>
   </div>
 
-  <div class="modal-overlay" id="omOverlay">
-    <div class="modal" id="omModal" role="dialog" aria-modal="true">
-      <button class="modal-close" id="omClose" aria-label="St&auml;ng">&times;</button>
-      <div class="modal-body om-body">
-        <div class="om-content">
-          <h1>AI Newsfeed</h1>
-          <p>Ett personligt AI-nyhetsflöde byggt för att inte missa det som faktiskt händer i branschen.</p>
+  <!-- Settings -->
+  <div class="overlay" id="settingsOverlay" aria-hidden="true">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="sheet-bar">
+        <button class="icon-btn" data-close aria-label="Stäng inställningar">
+          <svg class="icon"><use href="#i-back"></use></svg>
+        </button>
+        <span class="sheet-bar-title" id="settingsTitle">Inställningar</span>
+      </div>
+      <div class="sheet-scroll" id="settingsBody"></div>
+    </div>
+  </div>
 
-          <h2>Vad är det här?</h2>
-          <p>AI Newsfeed aggregerar nyheter från ledande AI-källor och sammanfattar dem automatiskt med Claude AI. Istället för att följa ett dussintal sajter och nyhetsbrev får du allt på ett ställe — skummbart, strukturerat och utan betalväggar.</p>
-          <p>Lägg till appen på hemskärmen för snabbaste upplevelsen — den fungerar som en installerad app, även offline.</p>
+  <!-- About -->
+  <div class="overlay" id="aboutOverlay" aria-hidden="true">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+      <div class="sheet-bar">
+        <button class="icon-btn" data-close aria-label="Stäng">
+          <svg class="icon"><use href="#i-back"></use></svg>
+        </button>
+        <span class="sheet-bar-title">Om appen</span>
+      </div>
+      <div class="sheet-scroll">
+        <div class="prose">
+          <h2 id="aboutTitle">AI Newsfeed</h2>
+          <p class="prose-lede">Ett personligt AI-nyhetsflöde, byggt för att du inte ska missa det som faktiskt händer i branschen — utan att behöva följa tjugo sajter.</p>
 
-          <h2>Källor</h2>
-          <p class="om-list-label">Officiella bolagsbloggar:</p>
+          <h3>Så läser du flödet</h3>
           <ul>
-            <li>OpenAI Blog</li>
-            <li>Anthropic News &amp; Engineering</li>
-            <li>Google AI, Google Research &amp; DeepMind</li>
-            <li>Microsoft Official Blog</li>
-            <li>Hugging Face Blog</li>
-          </ul>
-          <p class="om-list-label">Oberoende journalistik:</p>
-          <ul>
-            <li>The Decoder</li>
-            <li>TechCrunch AI &amp; TechCrunch Europe</li>
-            <li>Ars Technica AI</li>
-            <li>MIT Technology Review AI</li>
-            <li>IEEE Spectrum AI</li>
-            <li>The Verge AI</li>
-            <li>VentureBeat AI</li>
-            <li>MarkTechPost AI</li>
-            <li>EU-Startups</li>
-          </ul>
-          <p class="om-list-label">Användarpulsen — vad praktiker bygger och diskuterar:</p>
-          <ul>
-            <li>Simon Willison</li>
-            <li>Hacker News AI (endast högt röstade)</li>
+            <li><strong>Översikt</strong> rankar nyheterna. Högst hamnar det som flera oberoende källor rapporterar om, det som kommer från tunga källor och det som är färskt.</li>
+            <li><strong>Samma nyhet, flera källor</strong> slås ihop till en post. Märkningen ”3 källor” betyder att tre redaktioner skrivit om samma händelse.</li>
+            <li><strong>Senaste</strong> visar allt i tidsordning, <strong>Sparat</strong> det du lagt undan och <strong>Sök</strong> letar i de senaste tio dagarna.</li>
+            <li><strong>Följ ämnen</strong> du bryr dig om, så väger de tyngre i din översikt. Källor du inte vill se stänger du av under Inställningar.</li>
           </ul>
 
-          <h2>Hur det fungerar</h2>
+          <h3>Källor</h3>
+          <p><strong>Officiella bolagsbloggar:</strong> OpenAI, Anthropic (News &amp; Engineering), Google AI, Google Research, Google DeepMind, Microsoft, Hugging Face.</p>
+          <p><strong>Oberoende journalistik:</strong> MIT Technology Review, The Verge, TechCrunch (AI &amp; Europe), Ars Technica, The Decoder, IEEE Spectrum, VentureBeat, MarkTechPost, EU-Startups.</p>
+          <p><strong>Användarpulsen:</strong> Simon Willison och Hacker News (endast högt röstade inlägg).</p>
+
+          <h3>Hur det fungerar</h3>
           <ol>
-            <li>GitHub Actions hämtar nyheter fyra gånger om dagen (03:00, 09:00, 13:00, 18:00 svensk tid)</li>
-            <li>Claude AI (Haiku) sammanfattar varje artikel automatiskt</li>
-            <li>Artiklarna visas grupperade efter ämne</li>
+            <li>GitHub Actions hämtar nyheter fyra gånger per dygn.</li>
+            <li>Claude sammanfattar varje artikel och bedömer ämne och vikt.</li>
+            <li>Appen grupperar, rankar och visar resultatet — direkt i din webbläsare.</li>
           </ol>
+          <p>Sammanfattningarna är AI-genererade och kan innehålla fel. Gå till originalartikeln innan du citerar något.</p>
 
-          <h2>Tech stack</h2>
-          <ul>
-            <li><strong>Frontend:</strong> HTML, CSS, JavaScript (statisk PWA, GitHub Pages)</li>
-            <li><strong>Backend:</strong> Python, GitHub Actions</li>
-            <li><strong>Databas:</strong> Google Firestore</li>
-            <li><strong>AI:</strong> Anthropic Claude API (Haiku)</li>
-            <li><strong>Hosting:</strong> GitHub Pages (gratis)</li>
-          </ul>
+          <h3>Integritet</h3>
+          <p>Ingen inloggning och ingen spårning. Lässtatus, sparade artiklar och inställningar lagras bara lokalt på den här enheten.</p>
 
-          <h2>Byggd av</h2>
-          <p>Christian Björnegren<br>Byggd med Claude Code</p>
+          <h3>Installera som app</h3>
+          <p>Lägg till sidan på hemskärmen via webbläsarens delningsmeny. Då öppnas den i helskärm och visar senaste flödet även utan nät.</p>
 
-          <div class="om-footer">
-            <a href="https://github.com/christianbjornegren-prog/ai-newsfeed" target="_blank" rel="noopener noreferrer">GitHub-repo &rarr;</a>
-          </div>
+          <p class="prose-foot">Byggd av Christian Björnegren med Claude Code ·
+            <a href="https://github.com/christianbjornegren-prog/ai-newsfeed" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </p>
         </div>
       </div>
     </div>
   </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="firebase-config.js"></script>
   <script type="module" src="app.js"></script>
