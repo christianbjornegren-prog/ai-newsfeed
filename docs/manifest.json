@@ -1,16 +1,26 @@
 {
   "name": "AI Newsfeed",
   "short_name": "AI Newsfeed",
-  "description": "Automatiskt AI-nyhetsflöde — sammanfattat av Claude, grupperat efter ämne.",
+  "description": "Det viktigaste inom AI just nu — rankat, grupperat och sammanfattat av Claude.",
   "lang": "sv",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0f0f0f",
-  "theme_color": "#0f0f0f",
+  "orientation": "portrait-primary",
+  "background_color": "#0d0e12",
+  "theme_color": "#0d0e12",
+  "categories": ["news", "productivity"],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Senaste nyheterna", "short_name": "Senaste", "url": "./?view=latest",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Sparade artiklar", "short_name": "Sparat", "url": "./?view=saved",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Sök i flödet", "short_name": "Sök", "url": "./?view=search",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }
